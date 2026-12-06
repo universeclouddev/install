@@ -129,7 +129,10 @@ select_extensions() {
     fi
   done
 
-  printf "%s\n" "${selected[@]}"
+  # An empty selection must print nothing, not an empty line
+  if (( ${#selected[@]} > 0 )); then
+    printf "%s\n" "${selected[@]}"
+  fi
 }
 
 prepare_directory() {
@@ -142,7 +145,10 @@ prepare_directory() {
     else
       info "An existing Universe source checkout was found."
     fi
-    if confirm "Update Universe source with git pull?"; then
+    if ! git -C "$install_dir/source" symbolic-ref -q HEAD >/dev/null; then
+      # A tag checkout has no branch to pull
+      warn "The existing source is on a tag or detached revision; skipping git pull."
+    elif confirm "Update Universe source with git pull?"; then
       git -C "$install_dir/source" pull --ff-only
       SOURCE_UPDATED=1
     else
@@ -292,6 +298,8 @@ main() {
   mapfile -t selected_extensions < <(select_extensions)
 
   install_dir=$(prompt_default "Install directory" "$DEFAULT_DIR")
+  # read does not expand a leading ~
+  install_dir="${install_dir/#\~/$HOME}"
   build_mode=$(select_build_mode)
 
   if [[ "$build_mode" != "compile" ]]; then
